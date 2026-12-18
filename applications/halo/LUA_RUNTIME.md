@@ -343,6 +343,10 @@ local awake = frame.camera.is_awake()
 frame.camera.capture({resolution = 640, quality = "HIGH"})  -- waits for a wake still running
 local ready = frame.camera.image_ready()
 local jpeg = frame.camera.read(1024)
+-- Cap auto exposure (sensor units) to trade noise for less motion blur.
+-- Defaults: max_exposure 397600 (0x061120), max_gain 192 (0xC0); values are
+-- clamped so they can only lower these. 0 or a missing field restores the default.
+frame.camera.exposure_limits({max_exposure = 100000, max_gain = 192})
 ```
 
 ### IMU (`frame.imu`)

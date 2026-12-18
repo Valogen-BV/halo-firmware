@@ -11,6 +11,12 @@ release pages and tags are not publicly reachable.
 
 ## [Unreleased]
 
+### Added
+
+- `frame.camera.exposure_limits{max_exposure = n, max_gain = n}` caps the
+  sensor's auto exposure and gain, for sharper photos of text when the head
+  moves. Limits can only lower the defaults and are kept across camera wakes.
+
 ## [0.8.36] - 2026-12-17
 
 ### Changed

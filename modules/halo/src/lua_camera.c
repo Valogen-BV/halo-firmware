@@ -1030,6 +1030,47 @@ static int lua_camera_is_awake(lua_State *L)
 }
 
 /**
+ * @brief Lua: frame.camera.exposure_limits({max_exposure = n, max_gain = n})
+ *
+ * Caps the sensor's auto exposure, in sensor units. A missing or 0 field
+ * restores the default; values are clamped so they can only lower it.
+ */
+static int lua_camera_exposure_limits(lua_State *L)
+{
+	lua_Integer expo = 0;
+	lua_Integer gain = 0;
+	int ret;
+
+	luaL_checktype(L, 1, LUA_TTABLE);
+	if (lua_getfield(L, 1, "max_exposure") != LUA_TNIL) {
+		expo = halo_lua_check_integer(L, -1, "field 'max_exposure'");
+	}
+	lua_pop(L, 1);
+	if (lua_getfield(L, 1, "max_gain") != LUA_TNIL) {
+		gain = halo_lua_check_integer(L, -1, "field 'max_gain'");
+	}
+	lua_pop(L, 1);
+	if (expo < 0 || gain < 0 || expo > UINT32_MAX || gain > UINT32_MAX) {
+		return luaL_error(L, "limits must be 0 to 0xFFFFFFFF");
+	}
+
+	if (!camera_state.initialized) {
+		return luaL_error(L, "Camera not initialized");
+	}
+
+	ret = video_set_ctrl(camera_state.video, VIDEO_CID_CAMERA_EXPOSURE,
+			     (void *)(uintptr_t)expo);
+	if (ret == 0) {
+		ret = video_set_ctrl(camera_state.video, VIDEO_CID_CAMERA_GAIN,
+				     (void *)(uintptr_t)gain);
+	}
+	if (ret) {
+		return luaL_error(L, "Failed to set exposure limits: %d", ret);
+	}
+	return 0;
+}
+
+/**
  * @brief Lua: frame.camera.power_save(enable)
  *
  * Enable/disable camera power save mode
@@ -1252,6 +1293,9 @@ int lua_open_camera_library(lua_State *L)
 
 	lua_pushcfunction(L, lua_camera_is_awake);
 	lua_setfield(L, -2, "is_awake");
+
+	lua_pushcfunction(L, lua_camera_exposure_limits);
+	lua_setfield(L, -2, "exposure_limits");
 
 	luaopen_mpix(L);
 	lua_setfield(L, -2, "mpix");

@@ -93,7 +93,17 @@ struct pag7982_config {
 struct pag7982_data {
 	struct video_format fmt;
 	bool is_initialized;
+	/* Auto-exposure limits set through set_ctrl, 0 = the default table value */
+	uint32_t ae_max_expo;
+	uint16_t ae_max_gain;
 };
+
+/* Auto-exposure limits written by default_regs (bank 4). A limit set through
+ * set_ctrl is clamped between these, so it can only lower the maximum. */
+#define PAG7982_AE_MIN_EXPO 0x0000C8
+#define PAG7982_AE_MAX_EXPO 0x061120
+#define PAG7982_AE_MIN_GAIN 0x001D
+#define PAG7982_AE_MAX_GAIN 0x00C0
 
 #define PAG7982_VIDEO_FORMAT_CAP(width, height, format, w_step, h_step)                            \
 	{.pixelformat = (format),                                                                  \
@@ -244,6 +254,27 @@ static int pag7982_set_vertical_flip(const struct device *dev, int enable)
 
 	ret |= pag7982_write_reg(&config->i2c, R_FLIP, reg);
 
+	ret |= pag7982_write_reg(&config->i2c, BANK_SEL, 0x00);
+	ret |= pag7982_write_reg(&config->i2c, UPDATE, 0x80);
+
+	return ret;
+}
+
+static int pag7982_write_ae_limits(const struct device *dev)
+{
+	const struct pag7982_config *config = dev->config;
+	struct pag7982_data *data = dev->data;
+	uint32_t expo = data->ae_max_expo ? data->ae_max_expo : PAG7982_AE_MAX_EXPO;
+	uint16_t gain = data->ae_max_gain ? data->ae_max_gain : PAG7982_AE_MAX_GAIN;
+	int ret = 0;
+
+	ret |= pag7982_write_reg(&config->i2c, BANK_SEL, 0x04);
+	ret |= pag7982_write_reg(&config->i2c, R_AE_MAX_XGAIN_L, gain & 0xff);
+	ret |= pag7982_write_reg(&config->i2c, R_AE_MAX_XGAIN_H, (gain >> 8) & 0xff);
+	ret |= pag7982_write_reg(&config->i2c, R_AE_MAX_EXPO_1, expo & 0xff);
+	ret |= pag7982_write_reg(&config->i2c, R_AE_MAX_EXPO_2, (expo >> 8) & 0xff);
+	ret |= pag7982_write_reg(&config->i2c, R_AE_MAX_EXPO_3, (expo >> 16) & 0xff);
+	ret |= pag7982_write_reg(&config->i2c, R_AE_MAX_EXPO_4, (expo >> 24) & 0xff);
 	ret |= pag7982_write_reg(&config->i2c, BANK_SEL, 0x00);
 	ret |= pag7982_write_reg(&config->i2c, UPDATE, 0x80);
 
@@ -434,6 +465,10 @@ static int pag7982_hw_init_unguarded(const struct device *dev)
 		ret |= pag7982_write_reg(&config->i2c, R_FRAMETIME_2, (frame_time >> 16) & 0xff);
 		ret |= pag7982_write_reg(&config->i2c, R_FRAMETIME_3, (frame_time >> 24) & 0xff);
 	}
+	/* Limits set before this wake; untouched sensors keep the table values */
+	if (ret == 0 && (data->ae_max_expo || data->ae_max_gain)) {
+		ret |= pag7982_write_ae_limits(dev);
+	}
 	if (ret) {
 		/* A partly written register set would leave a sensor that streams
 		 * nothing; fail so the next resume starts over from reset. */
@@ -539,6 +574,25 @@ static int pag7982_set_ctrl(const struct device *dev, unsigned int cid, void *va
 	case VIDEO_CID_VFLIP:
 		ret |= pag7982_set_vertical_flip(dev, (int)value);
 		break;
+	case VIDEO_CID_CAMERA_EXPOSURE:
+	case VIDEO_CID_CAMERA_GAIN: {
+		struct pag7982_data *data = dev->data;
+		uint32_t v = (uint32_t)(uintptr_t)value;
+
+		if (cid == VIDEO_CID_CAMERA_EXPOSURE) {
+			data->ae_max_expo = v ? CLAMP(v, PAG7982_AE_MIN_EXPO, PAG7982_AE_MAX_EXPO) : 0;
+		} else {
+			data->ae_max_gain = v ? CLAMP(v, PAG7982_AE_MIN_GAIN, PAG7982_AE_MAX_GAIN) : 0;
+		}
+		/* The guard also keeps the bank switch apart from stream start/stop
+		 * and wake; a suspended sensor gets the limits on its next wake */
+		i2c_glitch_guard_lock();
+		if (data->is_initialized) {
+			ret |= pag7982_write_ae_limits(dev);
+		}
+		i2c_glitch_guard_unlock();
+		break;
+	}
 	default:
 		return -ENOTSUP;
 	}
