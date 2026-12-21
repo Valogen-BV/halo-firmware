@@ -21,6 +21,11 @@ else()
     set(BUILD_EXTRAVERSION "debug")
 endif()
 
+# A test build can name itself, so it is never mistaken for the release
+if(DEFINED ENV{HALO_EXTRAVERSION})
+    set(BUILD_EXTRAVERSION "$ENV{HALO_EXTRAVERSION}")
+endif()
+
 # Update VERSION file with correct EXTRAVERSION
 file(READ "${CMAKE_CURRENT_SOURCE_DIR}/VERSION" VERSION_CONTENT)
 string(REGEX REPLACE "EXTRAVERSION = [^\n]*" "EXTRAVERSION = ${BUILD_EXTRAVERSION}" VERSION_CONTENT "${VERSION_CONTENT}")
