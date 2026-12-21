@@ -1,0 +1,13 @@
+Halo firmware tiny language model spike
+
+modules/halo/src/tinylm.c is an original implementation of the Llama model
+architecture. The checkpoint format it packs, and the stories260K model and
+tok512 tokenizer it is meant to run, come from llama2.c and tinyllamas by
+Andrej Karpathy:
+
+  https://github.com/karpathy/llama2.c        (MIT License)
+  https://huggingface.co/karpathy/tinyllamas  (MIT License, as its model card states)
+
+  llama2.c: Copyright (c) 2023 Andrej
+
+No llama2.c source code is included. The model files are not in this repository.

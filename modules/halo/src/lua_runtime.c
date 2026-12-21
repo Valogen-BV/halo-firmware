@@ -21,6 +21,7 @@
 #include "halo/lua_file.h"
 #include "halo/lua_bluetooth.h"
 #include "halo/lua_compression.h"
+#include "halo/lua_tinylm.h"
 #include "halo/lua_button.h"
 #include "halo/lua_imu.h"
 #include "halo/lua_log.h"
@@ -404,6 +405,10 @@ static void lua_vm_init(lua_State *L)
 
 #if defined(CONFIG_HALO_BLE_ANCS_CLIENT)
 	lua_open_ancs_library(L);
+#endif
+
+#if defined(CONFIG_HALO_TINYLM)
+	lua_open_tinylm_library(L);
 #endif
 
 	/* Alias 'halo' to the same table as 'frame' so halo.* and frame.*

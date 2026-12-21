@@ -1268,6 +1268,34 @@ endif # HALO_SFXR
 
 endif # HALO_AUDIO_STREAM
 
+config HALO_TINYLM
+	bool "Enable the tiny language model Lua API (experimental)"
+	default n
+	depends on HALO_LUA_RUNTIME
+	help
+	  Enable frame.tinylm.*, which runs a very small language model on the
+	  CPU, from weights linked into the image.
+
+if HALO_TINYLM
+
+config HALO_TINYLM_MODEL_DIR
+	string "Directory with stories260K.bin and tok512.bin"
+	default ""
+	help
+	  Absolute path. Empty builds random weights of the same shape, which
+	  is enough to measure size, memory and speed.
+
+config HALO_TINYLM_WEIGHT_BITS
+	int "Bits per weight (4 or 8)"
+	default 4
+
+config HALO_TINYLM_EMBEDDING_BITS
+	int "Bits per embedding value (4 or 8)"
+	default 8
+
+endif # HALO_TINYLM
+
+
 endif # HALO_LUA_RUNTIME
 
 

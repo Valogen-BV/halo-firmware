@@ -136,6 +136,33 @@ if(CONFIG_HALO_LUA_RUNTIME)
     # Lua binding: a fixed copy of libmpix bindings/lua/lua_mpix.c
     zephyr_library_sources_ifdef(CONFIG_MPIX src/lua_mpix.c)
     
+    # Tiny language model (optional). The weight blob is packed at build time and
+    # linked as a const array, so it is read in place from MRAM.
+    if(CONFIG_HALO_TINYLM)
+        set(tinylm_bin ${CMAKE_CURRENT_BINARY_DIR}/tinylm_weights.bin)
+        set(tinylm_pack ${CMAKE_CURRENT_SOURCE_DIR}/scripts/tinylm_pack.py)
+        if(CONFIG_HALO_TINYLM_MODEL_DIR STREQUAL "")
+            message(WARNING "HALO_TINYLM_MODEL_DIR is empty: building with random weights")
+            set(tinylm_model --synthetic)
+        else()
+            set(tinylm_files ${CONFIG_HALO_TINYLM_MODEL_DIR}/stories260K.bin
+                             ${CONFIG_HALO_TINYLM_MODEL_DIR}/tok512.bin)
+            set(tinylm_model --model ${CONFIG_HALO_TINYLM_MODEL_DIR}/stories260K.bin
+                             --tokenizer ${CONFIG_HALO_TINYLM_MODEL_DIR}/tok512.bin)
+        endif()
+        add_custom_command(OUTPUT ${tinylm_bin}
+            COMMAND ${PYTHON_EXECUTABLE} ${tinylm_pack} ${tinylm_model}
+                    --bits ${CONFIG_HALO_TINYLM_WEIGHT_BITS}
+                    --emb-bits ${CONFIG_HALO_TINYLM_EMBEDDING_BITS} --out ${tinylm_bin}
+            DEPENDS ${tinylm_pack} ${tinylm_files})
+        generate_inc_file_for_target(${ZEPHYR_CURRENT_LIBRARY} ${tinylm_bin}
+            ${ZEPHYR_BINARY_DIR}/include/generated/tinylm_weights.inc)
+        zephyr_library_sources(src/tinylm.c src/lua_tinylm.c)
+        # as audio_aec.c: let GCC vectorise the inner loops with Helium
+        set_source_files_properties(src/tinylm.c PROPERTIES
+            COMPILE_OPTIONS "-O3;-ffast-math;-falign-loops=8")
+    endif()
+
     # Audio stream abstraction (requires CONFIG_AUDIO)
     if(CONFIG_HALO_AUDIO_STREAM)        
         # Speaker support (requires audio stream)
