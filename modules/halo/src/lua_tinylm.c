@@ -61,10 +61,9 @@ static int lua_tinylm_generate(lua_State *L)
 	}
 	lua_settop(L, 4);
 	open_model(L, &m);
-	luaL_argcheck(L, max_tokens >= 1 && max_tokens <= m.seq_len, 2,
-		      "out of range");
+	luaL_argcheck(L, max_tokens >= 1, 2, "out of range");
 	/* Every byte is at most one token, plus BOS and the leading space */
-	luaL_argcheck(L, len + 2 + max_tokens <= m.seq_len, 1, "text too long");
+	luaL_argcheck(L, len + 2 < m.seq_len, 1, "text too long");
 
 	/* Everything that can raise a Lua error for lack of memory comes before
 	 * the allocation below, or runs under pcall.
@@ -73,11 +72,12 @@ static int lua_tinylm_generate(lua_State *L)
 		return lua_error(L);
 	}
 	const int nop = lua_gettop(L);
-	const size_t text_max = 16u * max_tokens;
+	const size_t text_max = 16u * MIN(max_tokens, m.seq_len);
 	char *text = lua_newuserdatauv(L, text_max, 0);
 	int *prompt = lua_newuserdatauv(L, (len + 2) * sizeof(int), 0);
 	int prompt_len = tinylm_encode(&m, seed_text, len, prompt, len + 2);
-	int ctx = prompt_len + max_tokens;
+	/* The story ends where the model's context does */
+	int ctx = MIN(prompt_len + max_tokens, m.seq_len);
 	void *mem = work_alloc(tinylm_work_size(&m, ctx));
 
 	if (!mem) {
